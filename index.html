@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}img{max-width:100%}</style></head><body>
 <title>Accueil sécurité</title>
+<meta name="claude:search" content="Appli tablette d'accueil sécurité de chantier : fiche d'accueil remplie à l'écran, signatures au doigt et PDF signé par personne. Mode session groupée : nombre de personnes, chantier et format préparés à l'avance, consignes présentées une fois, quiz collectif facultatif choisi selon le temps disponible, émargement de chacun sur la tablette.">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#23405E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -207,6 +208,30 @@ label.f.req>span::after{content:" *";color:var(--warn)}
 .fin{display:grid;gap:14px;justify-items:start}
 .fin .big{font-family:var(--display);font-weight:800;font-size:clamp(30px,6vw,44px);text-transform:uppercase;line-height:1.05;color:var(--ok)}
 
+/* Sessions groupées */
+.homeBtns{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:12px}
+@media (max-width:640px){.homeBtns{grid-template-columns:1fr}}
+.bigbtn.alt{background:var(--hi);color:var(--hi-ink)}
+.stepper{display:flex;align-items:center;gap:10px}
+.stepper button{width:56px;height:56px;border-radius:10px;border:2px solid var(--line);background:var(--panel);font-size:28px;font-weight:700}
+.stepper output{font-family:var(--display);font-size:44px;font-weight:800;min-width:2ch;text-align:center}
+.chips2{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.chips2 button{border:2px solid var(--line);background:var(--panel);border-radius:999px;padding:9px 15px;font-weight:700;min-height:48px}
+.chips2 button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.fmtGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
+.fmt{border:2px solid var(--line);border-radius:12px;padding:12px 14px;text-align:left;background:var(--panel);display:grid;gap:3px;align-content:start}
+.fmt[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft)}
+.fmt b{font-family:var(--display);font-size:26px;text-transform:uppercase;line-height:1}
+.fmt .t{font-family:var(--mono);font-weight:700;font-size:18px}
+.fmt.fits .t{color:var(--ok)}.fmt.over .t{color:var(--warn)}
+.fmt .rec{font-size:12px;font-weight:700;color:var(--ok);text-transform:uppercase;letter-spacing:.06em}
+.slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
+.slot{border:2px dashed var(--line);border-radius:12px;padding:14px;text-align:left;background:var(--panel);min-height:100px;display:grid;gap:4px;align-content:start}
+.slot.done{border-style:solid;border-color:var(--ok);background:var(--ok-soft)}
+.slot.add{border-color:var(--hi);background:var(--hi-soft)}
+.slot .no{font-size:13px;font-weight:700;color:var(--muted)}
+.slot b{font-family:var(--display);font-size:22px;line-height:1.1}
+.note{font-size:15px;color:var(--muted)}
 /* Dialogues */
 dialog{border:0;padding:0;border-radius:12px;background:var(--panel);color:var(--ink);width:min(640px,calc(100vw - 24px));max-height:calc(100dvh - 24px);box-shadow:0 20px 60px rgba(0,0,0,.35)}
 dialog::backdrop{background:rgba(10,14,18,.6)}
@@ -234,7 +259,14 @@ dialog::backdrop{background:rgba(10,14,18,.6)}
     </div>
     <div class="clock"><div class="t" id="clock">--:--</div><div class="d" id="today"></div></div>
   </header>
-  <button class="bigbtn" id="btnNew" type="button"><span class="lbl">+ Nouvel accueil</span><span class="sub">Fiche Gr.fo.accueil · quiz · signatures · PDF</span></button>
+  <div class="homeBtns">
+    <button class="bigbtn" id="btnNew" type="button"><span class="lbl">+ Nouvel accueil</span><span class="sub">Une personne · fiche Gr.fo.accueil · signatures · PDF</span></button>
+    <button class="bigbtn alt" id="btnSess" type="button"><span class="lbl">Session groupée</span><span class="sub">Plusieurs personnes · format selon le temps</span></button>
+  </div>
+  <section class="panel" id="sessPanel" hidden>
+    <div class="phead"><h2>Sessions prévues</h2></div>
+    <div class="list" id="sessList"></div>
+  </section>
   <section class="stats" aria-label="Ce mois-ci">
     <div class="stat"><b id="stDay">0</b><span>Aujourd'hui</span></div>
     <div class="stat"><b id="stMonth">0</b><span>Ce mois</span></div>
@@ -268,7 +300,7 @@ dialog::backdrop{background:rgba(10,14,18,.6)}
   </div>
   <div id="stepBody" style="display:grid;gap:16px"></div>
   <div class="confirm" id="quitConfirm" hidden>
-    <span>Abandonner cet accueil ? Ce qui a été saisi sera perdu.</span>
+    <span id="quitMsg">Abandonner cet accueil ? Ce qui a été saisi sera perdu.</span>
     <button class="btn danger" type="button" id="quitYes">Oui, abandonner</button>
     <button class="btn" type="button" id="quitNo">Continuer l'accueil</button>
   </div>
@@ -449,7 +481,7 @@ function renderHome(){
   list.innerHTML = recs.map(r => `<div class="item">
       <div class="who"><div class="n">${esc(r.personne.nom)} ${esc(r.personne.prenom)}</div>
       <div class="s">${esc(r.personne.entreprise)} · ${frDate(r.date)} ${esc(r.heure)} · ${esc(r.lieu)}</div></div>
-      <span class="pill ${r.quiz.first === r.quiz.total ? "ok" : "hi"}">Quiz ${r.quiz.first}/${r.quiz.total}</span>
+      ${r.session ? `<span class="pill ok">Session</span>` : r.quiz ? `<span class="pill ${r.quiz.first === r.quiz.total ? "ok" : "hi"}">Quiz ${r.quiz.first}/${r.quiz.total}</span>` : `<span></span>`}
       <button class="btn" type="button" data-open="${r.id}">Ouvrir</button></div>`).join("");
 }
 $("list").addEventListener("click", e => { const b = e.target.closest("[data-open]"); if (b) openDetail(b.dataset.open); });
@@ -474,6 +506,7 @@ function newForm(){
   };
 }
 function startWizard(){
+  S.mode = null;
   S.F = newForm(); S.step = 0; S.maxStep = 0; S.Q = null;
   $("home").hidden = true; $("wizard").hidden = false; $("bar").hidden = false; $("quitConfirm").hidden = true;
   renderStep(); window.scrollTo(0,0);
@@ -482,7 +515,7 @@ function exitWizard(){
   S.F = null; S.Q = null; $("wizard").hidden = true; $("bar").hidden = true; $("home").hidden = false; renderHome(); window.scrollTo(0,0);
 }
 $("btnNew").addEventListener("click", startWizard);
-$("wzQuit").addEventListener("click", () => { if (S.step >= 6) { exitWizard(); return; } $("quitConfirm").hidden = false; $("quitConfirm").scrollIntoView({ block:"center" }); });
+$("wzQuit").addEventListener("click", () => { if (S.step >= 6 && S.mode !== "session") { exitWizard(); return; } $("quitConfirm").hidden = false; $("quitConfirm").scrollIntoView({ block:"center" }); });
 $("quitYes").addEventListener("click", exitWizard);
 $("quitNo").addEventListener("click", () => $("quitConfirm").hidden = true);
 
@@ -503,6 +536,7 @@ const LISTS = {
 };
 
 function renderSteps(){
+  if (S.mode === "session") { renderSessSteps(); return; }
   $("steps").innerHTML = STEPS.map((s,i) => {
     const cls = i === S.step ? "cur" : (i <= S.maxStep ? "done" : "");
     const quizLock = S.step === 4 && S.Q && S.Q.started && !S.Q.finished;
@@ -514,7 +548,8 @@ function renderSteps(){
 }
 $("steps").addEventListener("click", e => { const b = e.target.closest("[data-go]"); if (b && !b.disabled) { S.step = +b.dataset.go; renderStep(); window.scrollTo(0,0); } });
 
-function renderStep(){
+function renderStep(){ if (S.mode === "session") return renderSession(); renderStepCore(); }
+function renderStepCore(){
   renderSteps();
   const body = $("stepBody"), F = S.F;
   $("bBack").hidden = S.step === 0 || S.step >= 6;
@@ -652,7 +687,7 @@ function renderStep(){
       <section class="card fin">
         <span class="eyebrow">Accueil enregistré</span>
         <div class="big">✓ ${esc(p.nom.toUpperCase())} ${esc(capFirst(p.prenom))}</div>
-        <div>${esc(p.entreprise)} · ${frDate(F.date)} à ${esc(F.heure)} · quiz ${F.quiz.first}/${F.quiz.total} du premier coup</div>
+        <div>${esc(p.entreprise)} · ${frDate(F.date)} à ${esc(F.heure)} ${F.quiz ? ` · quiz ${F.quiz.first}/${F.quiz.total} du premier coup` : ""}</div>
         <div class="row2">
           <button class="btn primary" type="button" id="doPdf">Télécharger le PDF</button>
           <button class="btn" type="button" id="doShare" ${canShareFiles() ? "" : "hidden"}>Envoyer (Outlook…)</button>
@@ -712,6 +747,7 @@ function stepError(){
   return "";
 }
 function validate(){
+  if (S.mode === "session") { sessValidate(); return; }
   if (S.step === 4) { $("bMsg").textContent = ""; return; }
   const err = stepError();
   $("bNext").disabled = false;
@@ -789,13 +825,14 @@ function buildQuiz(F){
   return { qs, queue:qs.map((_,i) => i), cur:null, sel:[], fb:null, started:false, finished:false };
 }
 function renderQuiz(){
-  const Q = S.Q, body = $("stepBody"), F = S.F, p = F.personne;
+  const Q = S.Q, body = $("stepBody"), F = S.F, p = F.personne, grp = S.mode === "session";
   $("bBack").hidden = Q.started && !Q.finished;
   if (!Q.started) {
     body.innerHTML = `<section class="card handover">
-      <span class="eyebrow">Quiz de compréhension · ${Q.qs.length} questions</span>
-      <div class="big">Passez la tablette à<br>${esc(capFirst(p.prenom))} ${esc(p.nom.toUpperCase())}</div>
-      <div class="hint">Une question à la fois. En cas d'erreur, l'explication s'affiche et la question revient plus tard.</div>
+      <span class="eyebrow">${grp ? "Quiz collectif" : "Quiz de compréhension"} · ${Q.qs.length} questions</span>
+      <div class="big">${grp ? "Questions au groupe" : `Passez la tablette à<br>${esc(capFirst(p.prenom))} ${esc(p.nom.toUpperCase())}`}</div>
+      <div class="hint">${grp ? "Lisez chaque question à voix haute, le groupe répond, touchez la réponse donnée. En cas d'erreur, l'explication s'affiche et la question revient plus tard." : "Une question à la fois. En cas d'erreur, l'explication s'affiche et la question revient plus tard."}</div>
+      <button type="button" class="btn" data-skipquiz="1">Ne pas faire le quiz</button>
     </section>`;
     $("bNext").hidden = false; $("bNext").disabled = false; $("bNext").textContent = "Commencer le quiz";
     $("bNext").onclick = null;
@@ -807,7 +844,7 @@ function renderQuiz(){
       <span class="eyebrow">Quiz terminé</span>
       <div class="score">${first}/${Q.qs.length}</div>
       <div>bonnes réponses du premier coup${first < Q.qs.length ? ` · ${Q.qs.length-first} question${Q.qs.length-first>1?"s":""} reprise${Q.qs.length-first>1?"s":""} jusqu'à la bonne réponse` : ""}.</div>
-      <div class="hint">Toutes les questions sont validées. Rendez la tablette au formateur pour l'attestation.</div>
+      <div class="hint">${grp ? "Toutes les questions sont validées. Passez à l'émargement : la tablette passe de main en main." : "Toutes les questions sont validées. Rendez la tablette au formateur pour l'attestation."}</div>
     </section>`;
     $("bNext").disabled = false; $("bNext").textContent = "Suivant ›";
     return;
@@ -815,7 +852,7 @@ function renderQuiz(){
   const q = Q.qs[Q.cur], doneN = Q.qs.filter(x => x.done).length;
   const shown = Q.fb;
   body.innerHTML = `<section class="card qz">
-    <div class="row2" style="justify-content:space-between"><span class="eyebrow">Question ${doneN + 1} / ${Q.qs.length}${q.tries ? " · nouvel essai" : ""}</span><span class="eyebrow">${esc(capFirst(p.prenom))} ${esc(p.nom.toUpperCase())}</span></div>
+    <div class="row2" style="justify-content:space-between"><span class="eyebrow">Question ${doneN + 1} / ${Q.qs.length}${q.tries ? " · nouvel essai" : ""}</span><span class="eyebrow">${grp ? "Groupe" : `${esc(capFirst(p.prenom))} ${esc(p.nom.toUpperCase())}`}</span></div>
     <div class="qbar"><i style="width:${Math.round(doneN/Q.qs.length*100)}%"></i></div>
     <h3 class="qtxt">${esc(q.q)}</h3>
     <div class="opts">${q.opts.map((o,i) => {
@@ -919,7 +956,7 @@ function openDetail(id){
   S.detail = r;
   $("dName").textContent = `${r.personne.nom} ${r.personne.prenom}`;
   $("dSub").textContent = `${r.personne.entreprise}${r.personne.fonction ? " · " + r.personne.fonction : ""} · ${frDate(r.date)} à ${r.heure}`;
-  $("dInfo").textContent = `${r.lieu} · formateur ${r.formateur.nom} · motif : ${r.motifs.join(", ")} · quiz ${r.quiz.first}/${r.quiz.total} du premier coup`;
+  $("dInfo").textContent = `${r.lieu} · formateur ${r.formateur.nom} · motif : ${r.motifs.join(", ")} ${r.quiz ? ` · quiz ${r.quiz.first}/${r.quiz.total} du premier coup` : ""}${r.session ? " · session groupée" : ""}`;
   $("dShare").hidden = !canShareFiles();
   $("dConfirm").hidden = true; $("dActs").hidden = false;
   $("dlgDet").showModal();
@@ -1201,34 +1238,19 @@ function buildPDF(r){
   sigAt(r.sigF, 40, 750.5, 280, 781.5);
   sigAt(r.sigP, 300, 758.5, 570, 781.5);
 
-  // Mention du quiz, sous le cadre des visas
-  const qz = r.quiz;
-  d.text(`Quiz de compréhension : ${qz.first}/${qz.total} bonnes réponses du premier coup, ${qz.total} questions validées${annex.length ? " · compléments en annexe" : ""} · détail en page 2.`, 32*PT, 793*PT, { size:6.8, bold:true, color:INK });
-  d.text(`Fiche établie le ${frDate(r.date)} à ${r.heure} · page 1/2`, 563*PT, 812*PT, { size:6, color:GREY, align:"right" });
+  d.text(`Fiche établie le ${frDate(r.date)} à ${r.heure} · page 1/${annex.length ? 2 : 1}`, 563*PT, 812*PT, { size:6, color:GREY, align:"right" });
 
-  // Détail du quiz
-  d.addPage(); y = 10; pageNo = 2;
-  d.image(LOGO, 251, 86, M, y, 23, 7.9);
-  d.text("Annexe à la fiche d'accueil — Gr.fo.accueil", 105, y+5, { size:12.5, bold:true, color:NAVY, align:"center" });
-  y += 12;
+  // Annexe (seulement si des compléments ne tiennent pas sur la fiche)
   if (annex.length) {
+    d.addPage(); y = 10; pageNo = 2;
+    d.image(LOGO, 251, 86, M, y, 23, 7.9);
+    d.text("Annexe à la fiche d'accueil — Gr.fo.accueil", 105, y+5, { size:12.5, bold:true, color:NAVY, align:"center" });
+    y += 12;
+    para(`${r.personne.nom} ${r.personne.prenom} · ${r.personne.entreprise} · ${r.lieu} · ${frDate(r.date)} à ${r.heure}`, 8, { bold:true });
+    y += 2;
     annex.forEach(([l, v]) => { para(l, 8, { bold:true, color:NAVY }); para(v, 7.8); y += 1; });
-    y += 2; d.line(M+2, y, M+W-2, y, { color:[180,186,194], lw:.3 }); y += 3;
+    footer();
   }
-  para("Quiz de compréhension", 9.5, { bold:true, color:NAVY });
-  para(`${r.personne.nom} ${r.personne.prenom} · ${r.personne.entreprise} · ${r.lieu} · ${frDate(r.date)} à ${r.heure}`, 8, { bold:true });
-  para(`Résultat : ${qz.first}/${qz.total} bonnes réponses du premier coup. Chaque erreur a été suivie de l'explication, et la question a été reposée jusqu'à la bonne réponse.`, 7.6);
-  y += 2;
-  qz.items.forEach((it,i) => {
-    const ql = d.wrap(`${i+1}. ${it.q}`, W-36, 8, true), al = d.wrap(`Réponse attendue : ${it.good.join(" ; ")}`, W-36, 7.4);
-    ensure((ql.length + al.length)*3.6 + 4);
-    ql.forEach(l => { d.text(l, M+2, y+3, { size:8, bold:true }); y += 3.6; });
-    al.forEach(l => { d.text(l, M+6, y+3, { size:7.4, color:[40,40,40] }); y += 3.6; });
-    const tag = it.okFirst ? "Juste du premier coup" : `Juste après ${it.tries} essais`;
-    d.text(tag, 200, y - (al.length+ql.length)*3.6 + 3, { size:7.2, bold:true, color: it.okFirst ? [30,138,76] : [224,122,18], align:"right" });
-    y += 2; d.line(M+2, y, M+W-2, y, { color:[215,218,224], lw:.2 }); y += 1.5;
-  });
-  footer();
   return d.output();
 }
 // les tailles d'images doivent être connues avant buildPDF (signatures JPEG)
@@ -1236,6 +1258,386 @@ const _origDownload = downloadPDF;
 downloadPDF = async r => { await primeSizes(r); _origDownload(r); };
 const _origShare = sharePDF;
 sharePDF = async r => { await primeSizes(r); return _origShare(r); };
+
+// ================= Sessions groupées =================
+const FORMATS = [
+  { id:"flash", name:"Flash", cons:3, q:["urgence","epi","retrait"], pour:"Visiteurs, livreurs, interventions courtes" },
+  { id:"ess", name:"Essentiel", cons:6, q:["urgence","epi","retrait","elec","circulation"], pour:"Sous-traitant habitué, chantier déjà connu" },
+  { id:"std", name:"Standard", cons:10, q:["urgence","epi","retrait","elec","circulation","geste","incendie","phishing"], pour:"Première venue sur le chantier" },
+  { id:"full", name:"Complet", cons:15, q:["urgence","epi","retrait","elec","circulation","geste","incendie","phishing","conduite","hauteur","confidentiel"], pour:"Accueil renforcé : intérim, CDD, nouvel embauché" }
+];
+const TEMPS = [5,10,15,20,30,45,60];
+const PER_PERSON = 2;        // saisie du nom, aptitude, habilitations, signature
+const fmtOf = id => FORMATS.find(f => f.id === id) || FORMATS[2];
+const sessEst = (fid, n, quiz) => { const f = fmtOf(fid); return 1 + f.cons + (quiz ? f.q.length * .6 : 0) + n * PER_PERSON + .5; };
+const minTxt = m => { m = Math.round(m); return m < 60 ? `${m} min` : `${Math.floor(m/60)} h ${pad2(m%60)}`; };
+const bestFormat = (n, t, quiz) => { let b = null; FORMATS.forEach(f => { if (sessEst(f.id, n, quiz) <= t) b = f.id; }); return b; };
+let SS = null, SP = null;
+S.sessions = [];
+const saveSessions = () => Store.setKV("sessions", S.sessions);
+Store.getKV("sessions").then(v => { S.sessions = Array.isArray(v) ? v : []; renderSessions(); });
+
+function buildQuizFormat(F, ids){
+  const perm = EPI.filter(([k]) => F.epi[k].o === "1");
+  const qs = [];
+  ids.forEach(id => {
+    if (id === "epi") {
+      if (perm.length) qs.push({ id:"epi", multi:true, q:"Sur ce chantier, quels EPI doivent être portés en permanence ? (plusieurs réponses)",
+        o:EPI.map(([k,l]) => [l, F.epi[k].o === "1" ? 1 : 0]),
+        why:`EPI obligatoires en permanence ici : ${perm.map(e => e[1].toLowerCase()).join(", ")}. Les autres se portent en cas d'exposition au risque.` });
+      else qs.push({ id:"anomalie", ...QPOOL.anomalie });
+    } else qs.push({ id, ...QPOOL[id] });
+  });
+  qs.forEach(q => { q.opts = shuffle(q.o.map(([t,ok]) => ({ t, ok:!!ok }))); q.tries = 0; q.okFirst = null; q.done = false; });
+  return { qs, queue:qs.map((_,i) => i), cur:null, sel:[], fb:null, started:false, finished:false };
+}
+
+// --- liste des sessions sur l'accueil
+function renderSessions(){
+  const box = $("sessList"), open = S.sessions.filter(s => s.status !== "terminee");
+  $("sessPanel").hidden = !open.length;
+  box.innerHTML = open.sort((a,b) => (a.date + a.heure).localeCompare(b.date + b.heure)).map(s => {
+    const done = s.persons.filter(Boolean).length;
+    return `<div class="item">
+      <div class="who"><div class="n">${frDate(s.date)} à ${esc(s.heure)} · ${s.persons.length} personne${s.persons.length>1?"s":""}</div>
+      <div class="s">${esc(s.lieu)} · ${fmtOf(s.format).name}${s.quiz ? "" : " sans quiz"}${s.status === "encours" ? ` · ${done} émargée${done>1?"s":""}` : ""}</div></div>
+      <span class="pill ${s.status === "encours" ? "hi" : "ok"}">${s.status === "encours" ? "En cours" : "Prévue"}</span>
+      <div class="row2"><button class="btn primary" type="button" data-sgo="${s.id}">${s.status === "encours" ? "Reprendre" : "Démarrer"}</button>
+      <button class="btn danger" type="button" data-sdel="${s.id}">${S.delAsk === s.id ? "Confirmer ?" : "Supprimer"}</button></div></div>`;
+  }).join("");
+}
+$("sessList").addEventListener("click", e => {
+  const g = e.target.closest("[data-sgo]"), d = e.target.closest("[data-sdel]");
+  if (g) { const s = S.sessions.find(x => x.id === g.dataset.sgo); if (s) runSession(s); }
+  if (d) {
+    if (S.delAsk === d.dataset.sdel) { S.sessions = S.sessions.filter(x => x.id !== d.dataset.sdel); S.delAsk = null; saveSessions(); toast("Session supprimée"); }
+    else S.delAsk = d.dataset.sdel;
+    renderSessions();
+  }
+});
+const _renderHome = renderHome;
+renderHome = () => { _renderHome(); renderSessions(); };
+
+// --- entrée / sortie
+function openWizardShell(){ $("home").hidden = true; $("wizard").hidden = false; $("bar").hidden = false; $("quitConfirm").hidden = true; }
+function startPrep(){
+  const n = new Date(); n.setMinutes(Math.ceil(n.getMinutes()/15)*15, 0, 0);
+  SP = { chantierId:chantier().id, date:dayKey(new Date()), heure:hhmm(n), n:6, temps:20, quiz:true, format:"std", userFmt:false, motifs:[], renforce:false };
+  S.mode = "session"; S.sp = "prep"; SS = null; S.Q = null; S.F = null;
+  openWizardShell(); renderStep(); window.scrollTo(0,0);
+}
+$("btnSess").addEventListener("click", startPrep);
+function makeSession(status){
+  const c = S.settings.chantiers.find(x => x.id === SP.chantierId) || chantier();
+  return { id:uid(), status, chantierId:c.id, lieu:c.nom, date:SP.date, heure:SP.heure, temps:SP.temps, format:SP.format, quiz:SP.quiz,
+    motifs:[...SP.motifs], renforce:SP.renforce, persons:Array(SP.n).fill(null), base:null, startedAt:null, phase:"consignes" };
+}
+function runSession(s){
+  SS = s; S.mode = "session"; S.Q = null;
+  if (!SS.base) {
+    S.settings.actif = SS.chantierId; saveSettings();
+    const b = newForm(); b.date = SS.date; b.heure = SS.heure; b.motifs = [...SS.motifs]; b.renforce = SS.renforce;
+    SS.base = b;
+  }
+  if (!SS.startedAt) SS.startedAt = Date.now();
+  SS.status = "encours";
+  if (!S.sessions.includes(SS)) S.sessions.push(SS);
+  saveSessions();
+  S.sp = SS.phase || "consignes";
+  if (S.sp === "quiz") S.Q = buildQuizFormat(SS.base, fmtOf(SS.format).q);
+  openWizardShell(); renderStep(); window.scrollTo(0,0);
+}
+const _exitWizard = exitWizard;
+exitWizard = () => { S.mode = null; SS = null; SP = null; S.sp = null; _exitWizard(); };
+$("quitYes").replaceWith($("quitYes").cloneNode(true));
+$("quitYes").addEventListener("click", () => exitWizard());
+$("wzQuit").addEventListener("click", () => {
+  if (S.mode !== "session") { $("quitMsg").textContent = "Abandonner cet accueil ? Ce qui a été saisi sera perdu."; return; }
+  if (S.sp === "fin") { exitWizard(); return; }
+  $("quitMsg").textContent = S.sp === "prep" ? "Quitter sans enregistrer cette préparation ?" : "Quitter la session ? Les personnes déjà émargées sont gardées : vous pourrez reprendre depuis l'accueil.";
+});
+const go = sp => { S.sp = sp; if (SS && ["consignes","quiz","passage","cloture"].includes(sp)) { SS.phase = sp; saveSessions(); } renderStep(); window.scrollTo(0,0); };
+
+// --- barre d'étapes et chrono
+function renderSessSteps(){
+  const labels = ["Préparation","Consignes","Quiz","Émargement","Clôture"];
+  const idx = { prep:0, consignes:1, quiz:2, passage:3, "p-id":3, "p-form":3, "p-sign":3, cloture:4, fin:4 }[S.sp] ?? 0;
+  $("steps").innerHTML = labels.map((l,i) => {
+    const off = i === 2 && SS && !SS.quiz;
+    return `<button type="button" class="stp ${i === idx ? "cur" : i < idx ? "done" : ""}" disabled><b>${i+1}</b><span>${off ? "Sans quiz" : l}</span></button>`;
+  }).join("");
+  chrono();
+}
+function chrono(){
+  if (S.mode !== "session") return;
+  if (!SS) { $("wzSite").textContent = "Session groupée · préparation"; return; }
+  const done = SS.persons.filter(Boolean).length;
+  const el = SS.startedAt ? (Date.now() - SS.startedAt) / 60000 : 0;
+  $("wzSite").textContent = `${SS.lieu} · ${done}/${SS.persons.length} émargés`;
+}
+setInterval(chrono, 15000);
+
+// --- écrans
+function renderSession(){
+  const body = $("stepBody");
+  $("bMsg").textContent = ""; $("bNext").hidden = false; $("bNext").disabled = false; $("bNext").className = "go"; $("bBack").hidden = true;
+  if (S.sp === "prep") { S.step = 101; renderPrep(body); }
+  else if (S.sp === "consignes") {
+    S.step = 2; S.F = SS.base; renderStepCore(); $("bBack").hidden = true;
+    body.insertAdjacentHTML("afterbegin", `<div class="note">Session · ${fmtOf(SS.format).name} : présentez ces consignes une seule fois à tout le groupe, avec les pictogrammes.</div>`);
+  }
+  else if (S.sp === "quiz") { S.step = 4; S.F = SS.base; if (!S.Q) S.Q = buildQuizFormat(SS.base, fmtOf(SS.format).q); renderQuiz(); $("bBack").hidden = true; }
+  else if (S.sp === "passage") { S.step = 102; renderPassage(body); }
+  else if (S.sp === "p-id") { S.step = 0; renderPersonId(body); $("bBack").hidden = false; $("bBack").textContent = "‹ Liste"; }
+  else if (S.sp === "p-form") { S.step = 3; renderStepCore(); $("bBack").hidden = false; $("bBack").textContent = "‹ Retour"; body.insertAdjacentHTML("afterbegin", `<div class="note">${esc(S.F.personne.nom.toUpperCase())} ${esc(capFirst(S.F.personne.prenom))} · le formateur vérifie les justificatifs.</div>`); }
+  else if (S.sp === "p-sign") { S.step = 103; renderPersonSign(body); $("bBack").hidden = false; $("bBack").textContent = "‹ Retour"; }
+  else if (S.sp === "cloture") { S.step = 104; S.F = SS.base; renderCloture(body); $("bBack").hidden = false; $("bBack").textContent = "‹ Liste"; }
+  else if (S.sp === "fin") { S.step = 105; renderFin(body); }
+  renderSessSteps(); if (S.sp !== "quiz") sessValidate();
+}
+
+function renderPrep(body){
+  body.innerHTML = `
+    <h2 class="sec">Préparer une session</h2>
+    <section class="card">
+      <div class="fields">
+        <label class="f full"><span>Chantier</span><select id="spCh">${S.settings.chantiers.map(c => `<option value="${c.id}" ${c.id === SP.chantierId ? "selected" : ""}>${esc(c.nom)}</option>`).join("")}</select></label>
+        <label class="f"><span>Date</span><input type="date" id="spDate" value="${SP.date}"></label>
+        <label class="f"><span>Heure</span><input type="time" id="spHeure" value="${SP.heure}"></label>
+      </div>
+      <div class="row2" style="justify-content:space-between">
+        <div><div class="eyebrow">Nombre de personnes</div>
+          <div class="stepper"><button type="button" data-sx="n-" aria-label="Une personne de moins">−</button><output>${SP.n}</output><button type="button" data-sx="n+" aria-label="Une personne de plus">+</button></div></div>
+      </div>
+      <div class="row2"><span style="font-weight:700">Faire le quiz collectif</span>${segSx("quiz", [[true,"Oui","yes"],[false,"Non"]], SP.quiz)}</div>
+    </section>
+    <section class="card">
+      <h3 class="grp">Format du quiz</h3>
+      <div class="fmtGrid">${FORMATS.map(f => `<button type="button" class="fmt" data-sxf="${f.id}" aria-pressed="${f.id === SP.format}">
+          <b>${f.name}</b><span class="t">${f.q.length} questions</span>
+          <span class="hint">${esc(f.pour)}</span></button>`).join("")}</div>
+    </section>
+    <section class="card">
+      <h3 class="grp">Motif par défaut <span class="hint" style="font-family:var(--body);text-transform:none;letter-spacing:0">modifiable pour chaque personne</span></h3>
+      ${chipsSx(MOTIFS.filter(m => m !== "Autre"), SP.motifs)}
+      <div class="row2"><span style="font-weight:700">Accueil renforcé</span>${segSx("renf", [[true,"Oui","yes"],[false,"Non"]], SP.renforce)}</div>
+    </section>
+    <div class="row2"><button type="button" class="btn" data-sx="later">Enregistrer pour plus tard</button><span class="hint">Les noms seront saisis sur place, à la signature.</span></div>`;
+  $("bNext").textContent = "Démarrer maintenant ›";
+}
+const segSx = (k, opts, cur) => `<div class="seg">${opts.map(([v,l,c]) => `<button type="button" class="${c||""}" data-sxs="${k}" data-v="${v}" aria-pressed="${cur === v}">${l}</button>`).join("")}</div>`;
+const chipsSx = (list, sel) => `<div class="chips">${list.map(v => `<button type="button" class="ck" data-sxm="${esc(v)}" aria-pressed="${sel.includes(v)}"><span class="box">✓</span><span>${esc(v)}</span></button>`).join("")}</div>`;
+
+function renderPassage(body){
+  const done = SS.persons.filter(Boolean).length;
+  body.innerHTML = `
+    <h2 class="sec">Émargement · ${done} sur ${SS.persons.length}</h2>
+    <div class="note">Touchez une place et passez la tablette à la personne : nom, aptitude, habilitations, attestation, signature.</div>
+    <div class="slots">${SS.persons.map((p,i) => p
+      ? `<button type="button" class="slot done" data-slot="${i}"><span class="no">Place ${i+1} · ✓ émargé</span><b>${esc(p.personne.nom)} ${esc(p.personne.prenom)}</b><span class="hint">${esc(p.personne.entreprise)}</span></button>`
+      : `<button type="button" class="slot" data-slot="${i}"><span class="no">Place ${i+1}</span><b>À compléter</b><span class="hint">Touchez pour commencer</span></button>`).join("")}
+      <button type="button" class="slot add" data-sx="addslot"><span class="no">Une personne de plus ?</span><b>+ Ajouter une place</b></button>
+    </div>`;
+  $("bNext").textContent = "Clôturer la session ›";
+}
+function startPerson(i){
+  S.pIdx = i;
+  const prev = SS.persons[i];
+  if (prev) S.F = clone(prev);
+  else {
+    const P = clone(SS.base);
+    P.id = uid(); P.personne = { nom:"", prenom:"", entreprise:"", fonction:"" }; P.aptitude = { v:"", txt:"" };
+    P.motifs = [...SS.motifs]; P.renforce = SS.renforce; P.motifAutre = "";
+    P.form = { permis:{ v:"", num:"", val:"", cats:[] }, conduite:{ v:"", cats:"", val:"" }, elec:{ v:"", type:"", titre:"", val:"" }, hauteur:{ v:"", txt:"" }, autres:"" };
+    P.reco = { resp:"", sec:"", qual:"", env:"", cyb:"", renf:"" }; P.sigP = null; P.sigF = null; P.quiz = null; P.session = SS.id; delete P.memo;
+    S.F = P;
+  }
+  go("p-id");
+}
+function renderPersonId(body){
+  const F = S.F;
+  const firms = [...new Set(S.recs.map(r => r.personne.entreprise).concat(SS.persons.filter(Boolean).map(p => p.personne.entreprise)))].sort();
+  body.innerHTML = `
+    <h2 class="sec">Place ${S.pIdx + 1} sur ${SS.persons.length}</h2>
+    <section class="card">
+      <h3 class="grp">Personne accueillie</h3>
+      <div class="fields">
+        ${inp("personne.nom","Nom",{req:1,cap:"characters"})}
+        ${inp("personne.prenom","Prénom",{req:1,cap:"words"})}
+        ${inp("personne.entreprise","Entreprise",{req:1,list:"firmList",cap:"characters"})}
+        ${inp("personne.fonction","Fonction",{ph:"Ex. Électricien, chef d'équipe…"})}
+      </div>
+      <datalist id="firmList">${firms.map(f => `<option value="${esc(f)}">`).join("")}</datalist>
+      <div class="f" style="display:grid;gap:6px"><span class="eyebrow">Aptitude médicale vérifiée *</span>
+        ${seg("aptitude.v",[["oui","Oui","yes"],["non","Non","no"],["restriction","Restriction d'aptitude"]])}</div>
+      ${F.aptitude.v === "restriction" ? `<div class="fields">${inp("aptitude.txt","Restriction (préciser)",{full:1})}</div>` : ""}
+    </section>
+    <section class="card">
+      <h3 class="grp">Motif</h3>
+      ${chips("motifs", MOTIFS)}
+      ${F.motifs.includes("Autre") ? `<div class="fields">${inp("motifAutre","Autre (préciser)",{full:1})}</div>` : ""}
+      <div class="row2"><span style="font-weight:700">Accueil renforcé</span>${seg("renforce",[[true,"Oui","yes"],[false,"Non"]])}</div>
+    </section>`;
+}
+function renderPersonSign(body){
+  const F = S.F, p = F.personne;
+  body.innerHTML = `
+    <h2 class="sec">Attestation et signature</h2>
+    <section class="card">
+      <div class="row2" style="justify-content:space-between"><span class="hint">À faire répondre par ${esc(capFirst(p.prenom))} ${esc(p.nom.toUpperCase())}</span><button type="button" class="btn primary" data-sx="toutoui">Tout oui</button></div>
+      <div class="reco">
+        ${RECO.map(([k,l]) => `<div class="recoRow"><span>${l}</span>${seg("reco."+k,[["oui","Oui","yes"],["non","Non","no"]])}</div>`).join("")}
+        <div class="recoRow"><span>A bénéficié d'un accueil renforcé s'il est soumis aux postes à risques</span>${seg("reco.renf",[["oui","Oui","yes"],["non","Non","no"],["na","Sans objet"]])}</div>
+      </div>
+    </section>
+    <section class="card">
+      <div class="sigbox"><div class="sighead"><span>Visa de la personne accueillie *</span><button class="btn" type="button" data-clear="P">Effacer</button></div>
+        <div class="pad" id="padP"><canvas></canvas><div class="ph">${esc(p.nom.toUpperCase())} ${esc(capFirst(p.prenom))} · signer avec le doigt</div></div>
+        <div class="attest">Atteste de la prise de connaissance de l'ensemble des éléments mentionnés dans cette fiche.</div></div>
+    </section>`;
+  padP = makePad($("padP"), F.sigP, v => { S.F.sigP = v; validate(); });
+  $("bNext").className = "go ok"; $("bNext").textContent = "Valider ✓";
+}
+function renderCloture(body){
+  const list = SS.persons.filter(Boolean);
+  const empty = SS.persons.length - list.length;
+  body.innerHTML = `
+    <h2 class="sec">Clôture de la session</h2>
+    <section class="card">
+      <h3 class="grp">${list.length} personne${list.length>1?"s":""} émargée${list.length>1?"s":""}</h3>
+      <div class="list">${list.map(p => `<div class="item"><div class="who"><div class="n">${esc(p.personne.nom)} ${esc(p.personne.prenom)}</div><div class="s">${esc(p.personne.entreprise)}</div></div></div>`).join("")}</div>
+      ${empty ? `<div class="note">${empty} place${empty>1?"s":""} non utilisée${empty>1?"s":""} : elle${empty>1?"s":""} ne produi${empty>1?"sent":"t"} pas de fiche.</div>` : ""}
+    </section>
+    <section class="card">
+      <div class="fields">${inp("formateur.nom","Formateur")}${inp("formateur.fonction","Fonction du formateur")}</div>
+      <div class="sigbox"><div class="sighead"><span>Visa du formateur, apposé sur toutes les fiches *</span><button class="btn" type="button" data-clear="F">Effacer</button></div>
+        <div class="pad" id="padF"><canvas></canvas><div class="ph">${esc(SS.base.formateur.nom)} · signer avec le doigt</div></div></div>
+    </section>`;
+  if (!SS.base.sigF) SS.base.sigF = S.settings.formateur.sig || null;
+  padF = makePad($("padF"), SS.base.sigF, v => { SS.base.sigF = v; validate(); });
+  $("bNext").className = "go ok"; $("bNext").textContent = `Créer les ${list.length} fiche${list.length>1?"s":""}`;
+}
+function renderFin(body){
+  body.innerHTML = `
+    <section class="card fin">
+      <span class="eyebrow">Session terminée</span>
+      <div class="big">✓ ${S.finRecs.length} fiche${S.finRecs.length>1?"s":""} créée${S.finRecs.length>1?"s":""}</div>
+      <div class="row2"><button class="btn primary" type="button" data-sx="allpdf">Télécharger tous les PDF</button>
+        <button class="btn" type="button" data-sx="share" ${canShareFiles() ? "" : "hidden"}>Envoyer tout (Outlook…)</button></div>
+      <div class="list" style="width:100%">${S.finRecs.map(r => `<div class="item"><div class="who"><div class="n">${esc(r.personne.nom)} ${esc(r.personne.prenom)}</div><div class="s">${esc(r.personne.entreprise)}</div></div><button class="btn" type="button" data-sx="pdf:${r.id}">PDF</button></div>`).join("")}</div>
+      <div class="hint">Les fiches sont aussi dans le registre des accueils.</div>
+    </section>`;
+  $("bNext").className = "go ok"; $("bNext").textContent = "Terminer";
+}
+
+// --- validation
+function sessError(){
+  if (S.sp === "prep") return SP.n < 1 ? "Indiquez au moins une personne." : "";
+  if (S.sp === "consignes" || S.sp === "p-form") return stepError();
+  if (S.sp === "passage") return SS.persons.some(Boolean) ? "" : "Faites émarger au moins une personne avant de clôturer.";
+  if (S.sp === "p-id") return stepError() || (S.F.motifs.length ? "" : "Choisissez au moins un motif.");
+  if (S.sp === "p-sign") {
+    if (RECO.some(([k]) => !S.F.reco[k]) || !S.F.reco.renf) return "Faites répondre chaque ligne de l'attestation, ou touchez « Tout oui ».";
+    if (!S.F.sigP) return "La personne doit signer.";
+  }
+  if (S.sp === "cloture" && !SS.base.sigF) return "Le formateur doit signer.";
+  return "";
+}
+function sessValidate(){
+  if (S.sp === "quiz") return;
+  const err = sessError();
+  $("bNext").disabled = false; $("bNext").classList.toggle("dim", !!err);
+}
+
+// --- actions dans les écrans
+$("stepBody").addEventListener("click", async e => {
+  if (S.mode !== "session") return;
+  const b = e.target.closest("button"); if (!b) return;
+  const d = b.dataset;
+  if (S.sp === "prep") {
+    if (d.sx === "n-") SP.n = Math.max(1, SP.n - 1);
+    else if (d.sx === "n+") SP.n = Math.min(40, SP.n + 1);
+    else if (d.sxt) { SP.temps = +d.sxt; SP.userFmt = false; }
+    else if (d.sxf) { SP.format = d.sxf; SP.userFmt = true; }
+    else if (d.sxs === "quiz") { SP.quiz = d.v === "true"; SP.userFmt = false; }
+    else if (d.sxs === "renf") SP.renforce = d.v === "true";
+    else if (d.sxm) { const i = SP.motifs.indexOf(d.sxm); i < 0 ? SP.motifs.push(d.sxm) : SP.motifs.splice(i,1); }
+    else if (d.sx === "later") { const s = makeSession("prevue"); S.sessions.push(s); saveSessions(); toast(`Session du ${frDate(s.date)} enregistrée`); exitWizard(); return; }
+    else return;
+    if (d.sx === "n-" || d.sx === "n+") SP.userFmt = false;
+    rerender(); return;
+  }
+  if (S.sp === "passage") {
+    if (d.slot != null) startPerson(+d.slot);
+    else if (d.sx === "addslot") { SS.persons.push(null); saveSessions(); rerender(); }
+    return;
+  }
+  if (S.sp === "p-sign" && d.sx === "toutoui") {
+    RECO.forEach(([k]) => S.F.reco[k] = "oui"); S.F.reco.renf = S.F.renforce ? "oui" : "na"; rerender(); return;
+  }
+  if (S.sp === "fin") {
+    if (d.sx && d.sx.startsWith("pdf:")) { const r = S.finRecs.find(x => x.id === d.sx.slice(4)); if (r) downloadPDF(r); }
+    else if (d.sx === "allpdf") { for (const r of S.finRecs) { await primeSizes(r); await offerFile(buildPDF(r), pdfName(r)); } }
+    else if (d.sx === "share") {
+      try { const files = []; for (const r of S.finRecs) { await primeSizes(r); files.push(new File([buildPDF(r)], pdfName(r), { type:"application/pdf" })); }
+        await navigator.share({ files, title:"Fiches d'accueil sécurité", text:`Accueil sécurité du ${frDate(S.finRecs[0].date)} · ${S.finRecs.length} fiches` }); }
+      catch (err) { if (err && err.name !== "AbortError") toast("Envoi impossible. Télécharge les PDF à la place."); }
+    }
+  }
+});
+$("stepBody").addEventListener("change", e => {
+  if (S.mode !== "session" || S.sp !== "prep") return;
+  const t = e.target;
+  if (t.id === "spCh") SP.chantierId = t.value; else if (t.id === "spDate") SP.date = t.value; else if (t.id === "spHeure") SP.heure = t.value;
+});
+
+// --- boutons du bas
+$("bNext").addEventListener("click", async e => {
+  if (S.mode !== "session") return;
+  e.stopImmediatePropagation();
+  const err = sessError(); if (err) { $("bMsg").textContent = err; return; }
+  if (S.sp === "prep") { runSession(makeSession("encours")); return; }
+  if (S.sp === "consignes") {
+    if (SS.base.memo) { const c = S.settings.chantiers.find(x => x.id === SS.base.chantierId); if (c) { const epi = {}; EPI.forEach(([k]) => epi[k] = { o:SS.base.epi[k].o }); c.tpl = { epi, circ:[...SS.base.circ], risques:[...SS.base.risques], cyber:[...SS.base.cyber], consignes:[...SS.base.consignes], particulieres:SS.base.particulieres }; saveSettings(); toast(`Modèle enregistré pour ${c.nom}`); } }
+    if (SS.quiz) { S.Q = buildQuizFormat(SS.base, fmtOf(SS.format).q); go("quiz"); } else go("passage");
+    return;
+  }
+  if (S.sp === "quiz") { S.Q = null; go("passage"); return; }
+  if (S.sp === "passage") { go("cloture"); return; }
+  if (S.sp === "p-id") { go("p-form"); return; }
+  if (S.sp === "p-form") { go("p-sign"); return; }
+  if (S.sp === "p-sign") {
+    const P = S.F;
+    P.personne.nom = P.personne.nom.trim().toUpperCase(); P.personne.prenom = capFirst(P.personne.prenom); P.personne.entreprise = P.personne.entreprise.trim().toUpperCase();
+    SS.persons[S.pIdx] = clone(P); saveSessions();
+    toast(`${P.personne.nom} ${P.personne.prenom} émargé`);
+    go("passage"); return;
+  }
+  if (S.sp === "cloture") {
+    const now = Date.now(); S.finRecs = [];
+    for (const p of SS.persons.filter(Boolean)) {
+      const rec = clone(p); rec.formateur = clone(SS.base.formateur); rec.sigF = SS.base.sigF; rec.ts = now; rec.session = SS.id; rec.quiz = null; delete rec.memo;
+      try { await Store.put(rec); } catch { toast("Enregistrement impossible sur cet appareil. Télécharge les PDF maintenant."); }
+      S.recs = S.recs.filter(r => r.id !== rec.id).concat([rec]); S.finRecs.push(rec);
+    }
+    S.sessions = S.sessions.filter(x => x !== SS); saveSessions();
+    go("fin"); return;
+  }
+  if (S.sp === "fin") exitWizard();
+}, true);
+$("bBack").addEventListener("click", e => {
+  if (S.mode !== "session") return;
+  e.stopImmediatePropagation();
+  const back = { "p-id":"passage", "p-form":"p-id", "p-sign":"p-form", cloture:"passage" }[S.sp];
+  if (back) { if (back === "passage") S.F = SS.base; go(back); }
+}, true);
+
+// --- quiz : possibilité de ne pas le faire
+$("stepBody").addEventListener("click", e => {
+  const b = e.target.closest("[data-skipquiz]"); if (!b || !S.Q) return;
+  if (S.mode === "session") { SS.quiz = false; S.Q = null; saveSessions(); go("passage"); return; }
+  S.Q.started = true; S.Q.finished = true; S.F.quiz = null; S.step = 5; S.maxStep = Math.max(S.maxStep, 5); renderStep(); window.scrollTo(0,0);
+});
 
 // ================= Démarrage =================
 tick(); setInterval(tick, 15000);
